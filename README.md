@@ -39,9 +39,12 @@ cmake --build build
 
 **插件的 Qt 版本、编译器、CRT 必须与主程序一致**，否则加载失败（`QPluginLoader` 会报找不到模块）。
 
-| 主程序构建 | Qt | 编译器 | 运行时 |
-|---|---|---|---|
-| build 3（v1.2.31-3） | 6.12.1 | MinGW-w64 GCC 16.2 | UCRT64 |
+| 主程序构建 | 接口版本 | Qt | 编译器 | 运行时 |
+|---|---|---|---|---|
+| build 4（v1.2.31-4） | `2` | 6.12.1 | MinGW-w64 GCC 16.2 | UCRT64 |
+| build 3（v1.2.31-3） | `1` | 6.12.1 | MinGW-w64 GCC 16.2 | UCRT64 |
+
+同一行里的组合是必须一致的：插件用 build 4 的工具链编译，就可以把 `api_version()` 当成 `2` 来用。
 
 推荐直接用 MSYS2 UCRT64 环境编译：
 
@@ -170,9 +173,10 @@ A menu "Example Plugin" appears in the menu bar.
 The plugin's **Qt version, compiler and CRT must match the application** or it
 will fail to load.
 
-| Application build | Qt | Compiler | Runtime |
-|---|---|---|---|
-| build 3 (v1.2.31-3) | 6.12.1 | MinGW-w64 GCC 16.2 | UCRT64 |
+| Application build | Interface | Qt | Compiler | Runtime |
+|---|---|---|---|---|
+| build 4 (v1.2.31-4) | `2` | 6.12.1 | MinGW-w64 GCC 16.2 | UCRT64 |
+| build 3 (v1.2.31-3) | `1` | 6.12.1 | MinGW-w64 GCC 16.2 | UCRT64 |
 
 ## The interfaces
 
