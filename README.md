@@ -66,9 +66,11 @@ pacman -S mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-qt6-base
 
 插件**不链接主程序**，所有对主程序的操作都通过这个接口：
 
+#### 版本 1 —— 基本信息与界面
+
 | 方法 | 说明 |
 |---|---|
-| `api_version()` | 接口版本，当前为 `1`。保留用于将来检测不兼容 |
+| `api_version()` | 接口版本，当前为 `2`（见下方「版本历史」） |
 | `main_window()` | 主窗口指针 |
 | `CurrentTrack()` | 当前曲目（`StrawberryTrackInfo`：标题/艺术家/专辑/路径/时长/是否含内嵌歌词） |
 | `PositionMs()` / `IsPlaying()` | 播放进度与状态 |
@@ -76,7 +78,34 @@ pacman -S mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-qt6-base
 | `AddMenu(title)` | 往菜单栏添加自定义菜单 |
 | `AddDockWidget(title, widget, area)` | 添加停靠面板（**插件 UI 的主要载体**） |
 | `RemoveDockWidget(dock)` | 移除停靠面板 |
-| `DataDirectory()` / `ApplicationDirectory()` | 数据目录 / 程序目录 |
+| `DataDirectory()` / `ApplicationDirectory()` | 数据目录（放着 `strawberry.db` 的那个）/ 程序目录 |
+
+#### 版本 2 —— 播放控制、音量、播放队列（追加）
+
+| 方法 | 说明 |
+|---|---|
+| `PlayPause()` / `Play()` / `Pause()` / `Stop()` | 播放控制 |
+| `Next()` / `Previous()` | 上一首 / 下一首 |
+| `Volume()` / `SetVolume(0-100)` | 读 / 写音量，越界值由宿主截断 |
+| `IsMuted()` / `SetMuted(bool)` | 读 / 写静音。**幂等**，不同于 `Player::Mute()` 的切换语义 |
+| `QueueCount()` | 当前播放列表的曲目数 |
+| `QueueCurrentIndex()` | 正在播放的行号，无曲目时为 `-1` |
+| `QueueItemAt(index, &info)` | 读取第 `index` 行的曲目信息，成功返回 `true` |
+| `PlayQueueIndex(index)` | 从第 `index` 行开始播放 |
+
+> 有了版本 2，插件可以做完整的遥控界面（播放/暂停/切歌/音量/读队列），不再只能「看状态 + seek」。
+
+#### 版本历史与兼容
+
+| `api_version()` | 内容 | 起始版本 |
+|---|---|---|
+| `1` | 初始接口：曲目信息、进度、seek、菜单、停靠面板 | build 3 |
+| `2` | 追加播放控制、音量、播放队列（14 个函数，全部在末尾） | build 4 |
+
+- **v1 插件在 v2 宿主上继续可用** —— 新函数全部追加在类末尾，旧函数的 vtable 下标不变
+- **v2 插件在 v1 宿主上** 会读到 `api_version() == 1`，应据此降级或拒绝加载
+- 版本 2 的新函数在头文件里**自带空实现**，所以即使宿主没有全部实现也不会崩溃，只是没反应
+- `StrawberryTrackInfo` 的**布局永不改变**；将来要加字段时改用「调用方传指针」的写法（`QueueItemAt()` 就是这么做的）
 
 ### `Application*` 参数
 
@@ -92,13 +121,16 @@ pacman -S mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-qt6-base
 4. **`api_version()` 可自检** —— 插件可以主动检查并选择拒绝加载
 
 > ⚠️ **已知变更**：build 1/2 的接口是 `Initialize(Application*)`，build 3 起为 `Initialize(Application*, StrawberryPluginHost*)`。x64 调用约定下旧插件仍能加载（多余参数被忽略），但**拿不到 host**。用旧头文件编译的插件请重新编译。
+>
+> ✅ **build 4 不需要重新编译**：它只是把 14 个新虚函数追加到 `StrawberryPluginHost` 末尾并让 `api_version()` 返回 `2`。为 build 3 编译的插件（含歌词插件）**原样可用**，只是拿不到版本 2 的新能力。
 
 ## 隐私与安全
 
 - 插件以**主程序同等权限**运行，可以读写文件、访问网络。**只安装你信任的插件**
 - 插件目录不会被主程序的发布包包含 —— 插件是独立分发的
 - 本仓库不含任何用户数据、账号信息或 API 密钥
-- 若插件要保存数据，请使用 `host->DataDirectory()` 下的子目录，不要写到程序目录
+- 若插件要保存数据，请使用 `host->DataDirectory()` 下的**子目录**，不要写到程序目录
+  （`DataDirectory()` 返回的就是放着 `strawberry.db` 的那个目录，主程序自己也在用它）
 
 ## 许可
 
@@ -148,10 +180,45 @@ will fail to load.
 `Version`, `Initialize`, `Shutdown`, optional `CreateWidget`).
 
 `StrawberryPluginHost` is the **stable boundary**: plugins never link against
-the application, they reach the UI and playback state through it —
-`main_window()`, `CurrentTrack()`, `PositionMs()`, `IsPlaying()`, `SeekToMs()`,
-`AddMenu()`, `AddDockWidget()` / `RemoveDockWidget()`, `DataDirectory()`,
+the application, they reach the UI and playback state through it.
+
+**Version 1** — information and UI: `api_version()`, `main_window()`,
+`CurrentTrack()`, `PositionMs()`, `IsPlaying()`, `SeekToMs()`, `AddMenu()`,
+`AddDockWidget()` / `RemoveDockWidget()`, `DataDirectory()`,
 `ApplicationDirectory()`.
+
+**Version 2** — playback control, volume and queue (appended):
+
+| Method | Meaning |
+|---|---|
+| `PlayPause()` / `Play()` / `Pause()` / `Stop()` | transport control |
+| `Next()` / `Previous()` | skip tracks |
+| `Volume()` / `SetVolume(0-100)` | read / write volume; the host clamps |
+| `IsMuted()` / `SetMuted(bool)` | read / write mute. **Idempotent**, unlike `Player::Mute()`, which toggles |
+| `QueueCount()` | number of rows in the playlist shown in the player |
+| `QueueCurrentIndex()` | playing row, `-1` when nothing is loaded |
+| `QueueItemAt(index, &info)` | read one row, returns `true` on success |
+| `PlayQueueIndex(index)` | start playing row `index` |
+
+With version 2 a plugin can implement a complete remote control (play/pause,
+skip, volume, queue listing) instead of only "read state and seek".
+
+**Version history**
+
+| `api_version()` | Contents | First shipped in |
+|---|---|---|
+| `1` | track info, position, seek, menus, dock widgets | build 3 |
+| `2` | playback control, volume, queue — 14 functions, all appended | build 4 |
+
+* A **v1 plugin keeps working on a v2 host**: everything new is appended, so
+  the vtable indices of the old functions do not move
+* A **v2 plugin on a v1 host** reads `api_version() == 1` and should degrade or
+  refuse to load
+* The new functions carry inline no-op defaults in the header, so a host that
+  does not implement one of them makes the call a no-op instead of crashing
+* The layout of `StrawberryTrackInfo` **never changes**; if extra fields are
+  ever needed they are passed through a caller-supplied pointer, which is
+  exactly what `QueueItemAt()` does
 
 The `Application*` argument of `Initialize` exposes internal types and is the
 part most likely to change with upstream releases — **prefer
@@ -170,8 +237,9 @@ part most likely to change with upstream releases — **prefer
 
 Plugins run with the same privileges as the application — **only install
 plugins you trust**. This repository contains no user data, credentials or API
-keys. Store plugin data under `host->DataDirectory()`, not in the install
-directory.
+keys. Store plugin data in a **subdirectory** of `host->DataDirectory()`, not in
+the install directory — that directory is the one holding `strawberry.db`, which
+the application itself uses.
 
 ## Licence
 

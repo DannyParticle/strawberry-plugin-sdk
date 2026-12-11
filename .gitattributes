@@ -1,0 +1,12 @@
+# Source and documentation are LF on every platform, so the header a plugin
+# compiles against is byte-identical to the one the application was built from,
+# and README/code diffs never turn into whole-file rewrites.
+* text=auto eol=lf
+
+# Keep binaries untouched.
+*.png  binary
+*.ico  binary
+*.zip  binary
+*.exe  binary
+*.dll  binary
+*.ttf  binary

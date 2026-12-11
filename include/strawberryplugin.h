@@ -59,8 +59,16 @@ class StrawberryPluginHost
  public:
   virtual ~StrawberryPluginHost() = default;
 
-  /// Version of this host interface. Plugins can refuse to initialise when it is too old.
-  virtual int api_version() const { return 1; }
+  /**
+   * Version of this host interface. Plugins can refuse to initialise when it
+   * is too old.
+   *
+   * Version history:
+   *   1 - initial interface: track info, position, seek, menus, dock widgets.
+   *   2 - playback control, volume/mute and current-playlist access appended
+   *       at the end of the class. Nothing from version 1 changed.
+   */
+  virtual int api_version() const { return 2; }
 
   /// Main application window, for plugins that need to parent widgets or menus.
   virtual QMainWindow *main_window() = 0;
@@ -86,11 +94,75 @@ class StrawberryPluginHost
   /// Remove and delete a dock widget previously returned by AddDockWidget().
   virtual void RemoveDockWidget(QDockWidget *dock) = 0;
 
-  /// Per-user writable data directory (the same one Strawberry uses for its database).
+  /// Per-user writable data directory - the same directory the application uses
+  /// for its database. Plugins should create their own subdirectory in here.
   virtual QString DataDirectory() const = 0;
 
   /// Directory containing strawberry.exe.
   virtual QString ApplicationDirectory() const = 0;
+
+  // ==========================================================================
+  // Interface version 2 - appended after every version 1 function.
+  //
+  // Do not reorder or remove anything above this line: the vtable order is the
+  // ABI. New functions always go at the very bottom of the class.
+  //
+  // The defaults below are no-ops so a plugin built against this header still
+  // links and behaves predictably against a host that only implements part of
+  // them. A real host overrides all of them.
+  // ==========================================================================
+
+  /// Toggle between playing and paused. Starts playback when stopped.
+  virtual void PlayPause() {}
+
+  /// Start or resume playback of the currently loaded track.
+  virtual void Play() {}
+
+  /// Pause playback, keeping the current position.
+  virtual void Pause() {}
+
+  /// Stop playback.
+  virtual void Stop() {}
+
+  /// Skip forward to the next track in the current playlist.
+  virtual void Next() {}
+
+  /// Go back to the previous track in the current playlist.
+  virtual void Previous() {}
+
+  /// Current output volume, 0-100.
+  virtual int Volume() const { return 0; }
+
+  /// Set the output volume, 0-100. Out-of-range values are clamped by the host.
+  virtual void SetVolume(const int volume) { Q_UNUSED(volume) }
+
+  /// True when the player is currently muted.
+  virtual bool IsMuted() const { return false; }
+
+  /// Mute or unmute the player. Idempotent, unlike Player::Mute().
+  virtual void SetMuted(const bool muted) { Q_UNUSED(muted) }
+
+  /// Number of tracks in the playlist currently shown in the player.
+  virtual int QueueCount() const { return 0; }
+
+  /// Row of the playlist that is playing, or -1 when nothing is loaded.
+  virtual int QueueCurrentIndex() const { return -1; }
+
+  /**
+   * Read one playlist row into \a out.
+   *
+   * Returns false when \a index is out of range or \a out is null. Only the
+   * fields of StrawberryTrackInfo are written, so this stays compatible even
+   * if the struct grows in a later version.
+   */
+  virtual bool QueueItemAt(const int index, StrawberryTrackInfo *out) const {
+    Q_UNUSED(index)
+    Q_UNUSED(out)
+    return false;
+  }
+
+  /// Start playing the playlist row \a index.
+  virtual void PlayQueueIndex(const int index) { Q_UNUSED(index) }
 };
 
 /**

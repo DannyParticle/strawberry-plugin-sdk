@@ -40,12 +40,14 @@ class MyPlugin : public QObject, public StrawberryPlugin {
 
  private Q_SLOTS:
   void ShowTrackInfo();
+  void TogglePlayback();
 
  private:
   StrawberryPluginHost *host_ = nullptr;
   QPointer<QDockWidget> dock_;
   QPointer<QLabel> label_;
   QPointer<QAction> action_;
+  QPointer<QAction> action_play_;
 };
 
 #endif  // MYPLUGIN_H

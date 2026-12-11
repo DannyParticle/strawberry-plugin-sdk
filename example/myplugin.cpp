@@ -32,9 +32,10 @@ bool MyPlugin::Initialize(Application *app, StrawberryPluginHost *host) {
   }
   host_ = host;
 
-  // Sanity check the interface version so a future breaking change is detected
-  // instead of causing odd behaviour.
-  if (host_->api_version() != 1) {
+  // Require the minimum version this example was written for. Never test for
+  // an exact version: the interface is append-only, so a plugin written for
+  // version N keeps working on N+1, N+2, ...
+  if (host_->api_version() < 1) {
     return false;
   }
 
@@ -43,6 +44,13 @@ bool MyPlugin::Initialize(Application *app, StrawberryPluginHost *host) {
   if (menu) {
     action_ = menu->addAction(QStringLiteral("Show current track"));
     connect(action_, &QAction::triggered, this, &MyPlugin::ShowTrackInfo);
+
+    // Feature-gate on the version instead of refusing to load: playback control
+    // only exists from interface version 2 on.
+    if (host_->api_version() >= 2) {
+      action_play_ = menu->addAction(QStringLiteral("Play / pause"));
+      connect(action_play_, &QAction::triggered, this, &MyPlugin::TogglePlayback);
+    }
   }
 
   // 2. A dock widget is the usual place for plugin UI.
@@ -64,7 +72,16 @@ void MyPlugin::Shutdown() {
   dock_ = nullptr;
   label_ = nullptr;
   action_ = nullptr;
+  action_play_ = nullptr;
   host_ = nullptr;
+}
+
+void MyPlugin::TogglePlayback() {
+
+  if (host_ && host_->api_version() >= 2) {
+    host_->PlayPause();
+  }
+
 }
 
 void MyPlugin::ShowTrackInfo() {
